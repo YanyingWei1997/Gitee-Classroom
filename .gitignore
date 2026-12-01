@@ -1,0 +1,17 @@
+.superpowers/
+.DS_Store
+GiteeClassroom*
+/gitee
+/dist/
+/temp/
+.env
+.env.*
+settings.json
+session.json
+session.json.tmp*
+.gitee-session-*.tmp
+oauth-app.txt
+*.app/
+credentials.json
+*.pem
+*.key

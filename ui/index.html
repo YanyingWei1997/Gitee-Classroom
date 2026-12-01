@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'"><title>码云助手</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="appbar">
+  <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="currentColor"/><path d="M11 23V13a2 2 0 0 1 2-2h6l6 6v6a2 2 0 0 1-2 2h-4m-1-14v6h7M10 25h6m-3-3v6" stroke="white" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div><strong>码云助手</strong><small>项目工作台</small></div></div>
+  <div class="account"><span id="badge" class="status">未连接码云</span></div>
+  <button class="text-btn top-exit" id="quit" title="彻底退出码云助手">退出</button>
+</header>
+<main>
+  <ol class="stepbar" id="stepbar" aria-label="使用步骤">
+    <li class="step on" aria-current="step"><span class="stepnum" aria-hidden="true">1</span>连接码云</li>
+    <li class="step"><span class="stepnum" aria-hidden="true">2</span>选择项目</li>
+    <li class="step"><span class="stepnum" aria-hidden="true">3</span>管理项目</li>
+  </ol>
+  <div id="notice" class="notice path-text" role="status" aria-live="polite"></div>
+
+  <section data-view="connect" id="view-connect" aria-labelledby="connectTitle">
+    <div class="setup-layout">
+      <div class="page-intro">
+        <h1 class="page-title" id="connectTitle">连接码云</h1>
+        <p>连接后即可下载、上传和同步项目。</p>
+      </div>
+      <div class="setup-panel">
+        <div class="connect-panel">
+          <section class="login-method" aria-labelledby="oauthHeading">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18m-14-2h.4m2.6 0h.4"/></svg></span>
+            <div class="login-method-content">
+              <h2 id="oauthHeading">在浏览器中登录</h2>
+              <div id="oauthControls" hidden>
+                <p>在码云网页扫码或登录，点「同意授权」。看到「登录成功」后，就可以关闭该标签页。</p>
+                <button id="oauthLogin" class="blue">登录码云</button>
+                <div id="oauthWaiting" class="waiting" hidden>
+                  <span class="spinner" aria-hidden="true"></span><span role="status">正在等你完成登录…</span>
+                  <button id="oauthCancel" class="text-btn">取消</button>
+                </div>
+              </div>
+              <p id="oauthUnavailable" hidden>网页授权需要部署方配置。可以使用下方的私人令牌连接。</p>
+            </div>
+          </section>
+          <section class="login-method token-fallback" aria-labelledby="tokenHeading">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="10" r="4"/><path d="m11 13 7 7h3v-3l-2-2h-2v-2l-3-3"/></svg></span>
+            <div class="login-method-content">
+              <h2 id="tokenHeading">使用私人令牌</h2>
+              <div class="token-row">
+                <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴私人令牌" aria-label="私人令牌">
+                <button id="tokenLogin" class="soft">连接</button>
+              </div>
+              <button id="tokenPage" class="text-btn token-link">去码云获取令牌 ↗</button>
+              <p class="hint">私人令牌相当于账号密码，请妥善保管。共用电脑离开前请点「换人」。</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="fetch" id="view-fetch" hidden aria-labelledby="fetchTitle">
+    <div class="setup-layout">
+      <div class="page-intro">
+        <h1 class="page-title" id="fetchTitle">选择如何开始</h1>
+        <p>从码云下载，或把本机项目上传。</p>
+      </div>
+      <div class="setup-panel">
+        <div class="branch-cards" id="branchCards">
+          <button class="branch" data-branch="return">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17H6a4 4 0 0 1-.3-8A6 6 0 0 1 17 8a4.5 4.5 0 0 1 1 9h-1M12 11v9m-3-3 3 3 3-3"/></svg></span>
+            <span><strong>从码云下载</strong><small>下载一个或多个已有仓库。</small></span>
+          </button>
+          <button class="branch" data-branch="first">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 16v-6m-3 3 3-3 3 3"/></svg></span>
+            <span><strong>上传本机项目</strong><small>选择本机文件夹，不用先下载。</small></span>
+          </button>
+          <button class="branch" data-branch="group">
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1m1-14a3 3 0 0 1 0 6m2 3a4 4 0 0 1 3 4v1"/></svg></span>
+            <span><strong>小组协作</strong><small>创建小组仓库，或使用组长发来的链接。</small></span>
+          </button>
+        </div>
+        <div class="skip-row"><span class="hint">现在没有需要下载的项目？</span><button id="skipFetch" class="soft">暂不下载 <span class="skip-arrow" aria-hidden="true"></span></button></div>
+      </div>
+    </div>
+    <div id="fetchBody" class="fetch-body"></div>
+  </section>
+
+  <section data-view="home" id="view-home" hidden aria-labelledby="homeTitle">
+    <header class="home-heading">
+      <h1 class="page-title" id="homeTitle">我的项目</h1>
+      <div class="home-toplinks">
+        <button id="addRepo" class="blue">添加项目</button>
+        <button id="goGroupHome" class="soft">小组协作</button>
+        <button id="checkSync" class="text-btn" hidden>检查同步</button>
+        <button id="create" class="text-btn">新建空仓库</button>
+        <button id="logout" class="text-btn">换人（清除本机登录）</button>
+      </div>
+    </header>
+    <div id="offlineBanner" class="notice err" hidden>现在连不上码云。可以继续在本机编辑，网络恢复后再上传。</div>
+    <div id="homeCards" class="home-cards"></div>
+    <section class="panel home-log" aria-labelledby="logTitle">
+      <div class="console-head">
+        <h2 id="logTitle"><span aria-hidden="true">›_</span> 操作记录</h2>
+        <button class="text-btn" id="clearlog">清空</button>
+      </div>
+      <div id="log" role="log" aria-labelledby="logTitle" aria-live="polite"><div class="muted">这里会显示 Git 命令和对应的中文解释。</div></div>
+    </section>
+    <footer><p>在重启会还原的电脑上，请先确认本机改动已上传。</p></footer>
+  </section>
+</main>
+<template id="repoCardTemplate">
+  <article class="panel repo-card">
+    <div class="repo-details">
+      <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg></span>
+      <div class="repo-copy">
+        <div class="card-head"><h2 class="card-name"></h2><span class="kind-tag"></span></div>
+        <p class="hint card-path path-text"></p>
+        <div class="card-meta">
+          <span class="local-state"></span>
+          <span class="remote-status" role="status" hidden></span>
+          <span class="last-upload" hidden></span>
+        </div>
+      </div>
+    </div>
+    <div class="card-controls">
+      <div class="card-actions">
+        <button class="blue card-upload">上传项目</button>
+        <button class="soft card-pull">下载最新版本</button>
+      </div>
+      <div class="card-actions card-secondary">
+        <button class="text-btn card-history">历史版本</button>
+        <button class="text-btn card-diff">查看改动</button>
+        <button class="text-btn card-save">仅保存到本机</button>
+        <button class="text-btn card-export" hidden>查看贡献记录</button>
+      </div>
+    </div>
+  </article>
+</template>
+<dialog id="modal" aria-labelledby="dialogTitle">
+  <form method="dialog">
+    <div class="dialog-head"><h2 id="dialogTitle"></h2><button value="cancel" aria-label="关闭">×</button></div>
+    <div class="dialog-content" tabindex="0" role="region" aria-label="详情">
+      <p id="dialogText" class="path-text"></p>
+      <div id="dialogBody"></div>
+    </div>
+    <div class="dialog-actions"><button value="cancel" id="dialogCancel">取消</button><button value="yes" id="dialogOK" class="blue">继续</button></div>
+  </form>
+</dialog>
+<script type="module" src="main.js"></script></body></html>
