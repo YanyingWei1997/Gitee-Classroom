@@ -1,56 +1,82 @@
-# 码云助手 · Gitee Classroom
+<p align="center">
+  <img src="ui/tray.png" alt="码云助手图标" width="76" height="76">
+</p>
 
-码云助手是一款用于课堂、机房和小组项目的 Gitee 桌面工具。用图形界面下载已有项目、上传本机文件夹、同步组员的改动，日常操作无需输入 Git 命令。
+<h1 align="center">码云助手 · Gitee Classroom</h1>
 
-![项目首页显示个人项目、小组项目、本机改动和码云同步状态](docs/screenshots/projects.png)
+<p align="center"><strong>让第一次用 Git 的学生，也能在机房关机前确认项目已传到码云。</strong></p>
+<p align="center">用图形界面下载、上传和同步 Gitee 项目，日常操作不用敲 Git 命令。</p>
+
+<p align="center">
+  <a href="https://github.com/YanyingWei1997/Gitee-Classroom/releases/download/v0.5.1/GiteeClassroom-v0.5.1-windows-x64.zip"><strong>下载 Windows</strong></a> ·
+  <a href="https://github.com/YanyingWei1997/Gitee-Classroom/releases/download/v0.5.1/GiteeClassroom-v0.5.1-macos-arm64.zip"><strong>下载 macOS</strong></a> ·
+  <a href="https://github.com/YanyingWei1997/Gitee-Classroom/releases/download/v0.5.1/GiteeClassroom-v0.5.1-linux-x64.tar.gz"><strong>下载 Linux</strong></a> ·
+  <a href="https://github.com/YanyingWei1997/Gitee-Classroom/releases/tag/v0.5.1">v0.5.1 Release</a>
+</p>
+
+![码云助手项目首页，显示个人项目、小组仓库和码云同步状态](docs/screenshots/projects.png)
+
+## 为什么需要码云助手
+
+机房电脑可能下课就还原，学生却常把「文件保存了」当成「已经上传了」。第一次用 Git 时，也不一定知道手头这份项目该先下载、直接上传，还是先合并组员的改动。码云助手把这些决定放在界面里，让学生每一步都知道该做什么、做完去哪里核对。
+
+| 课堂里常遇到的问题 | 码云助手怎么处理 |
+| --- | --- |
+| **打开软件不知道下一步做什么。** | 连接码云后，按实际情况选「从码云下载」「上传本机项目」「小组协作」或「暂不下载」。 |
+| **关机前不知道远端有没有收到最新版本。** | 「检查同步」分别显示本机改动和码云默认分支状态，不把本机保存当成上传成功。 |
+| **组员先上传了，怕自己的改动被覆盖。** | 先把自己的改动保存到本机，再下载合并。遇到文本冲突，可按文件选择「保留我的」「用组员的」或「两个都要」，检查后再上传。 |
+| **小组评分时，不容易回顾谁改过什么。** | 仓库所有者可预览提交和合并记录，并把同一份快照导出为 Excel。记录供核对，不自动算分。 |
 
 ## 下载安装
 
-从本仓库的 **Releases** 下载对应平台的 v0.5.1 压缩包，解压后运行。可用 Releases 中的 `SHA256SUMS.txt` 核对下载文件。
+下载 **v0.5.1** 对应的压缩包并解压。运行已经编译好的程序**不需要安装 Go、Node.js 或 Python**。
 
-| 平台 | 下载文件 | 运行方式 |
+| 平台 | 下载文件 | 打开方式 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `GiteeClassroom-v0.5.1-windows-x64.zip` | 双击 `GiteeClassroom.exe`。缺 Git 或 WebView2 时，可按提示配置。[离线配置说明](WINDOWS-SETUP.md) |
-| macOS 13 或更新版本，Apple 芯片 | `GiteeClassroom-v0.5.1-macos-arm64.zip` | 打开 `码云助手.app`。缺 Git 时可从提示打开 Apple 官方安装窗口。本包使用 ad-hoc 签名，未经过 Apple 公证。 |
-| Linux x64 | `GiteeClassroom-v0.5.1-linux-x64.tar.gz` | 从桌面会话运行 `./GiteeClassroom-linux-amd64`。可加 `--check-environment` 在终端检查 Git、GTK4 和 WebKitGTK 6.0。 |
+| Windows 10/11 x64 | [Windows ZIP][windows] | 双击 `GiteeClassroom.exe`。缺 Git 或 WebView2 时可按提示配置，支持[机房离线包](WINDOWS-SETUP.md)。 |
+| macOS 13+，Apple 芯片 | [macOS ZIP][macos] | 打开 `码云助手.app`。缺 Git 时可打开 Apple 官方安装窗口。应用使用 ad-hoc 签名，未经过 Apple 公证。 |
+| Linux x64（glibc） | [Linux TAR.GZ][linux] | 在桌面会话运行 `./GiteeClassroom-linux-amd64`。加 `--check-environment` 可在终端检查 Git、GTK4 和 WebKitGTK 6.0。 |
 
-运行时无需安装 Node.js、Python 或 Go。正常重启不用重装依赖；重启会还原系统的机房，请将依赖预装进系统镜像。见[首次启动与机房部署](PLATFORM-SETUP.md)。
+[源码包][source] · [SHA-256 校验文件][checksums] · [首次启动与机房部署](PLATFORM-SETUP.md)
 
-## 第一次使用
+> 普通重启不需要重新安装依赖。如果机房每次重启都会清除已安装的组件，建议管理员把依赖预装进机房还原镜像。
 
-1. **连接码云**。公开包使用 Gitee 私人令牌登录。到码云网页的「设置 → 私人令牌」创建所需权限的令牌，再粘贴到应用。已配置浏览器授权的部署可以从码云官方页面扫码或用账号密码登录。
-2. **选择项目**。从码云下载已有仓库，选本机文件夹上传，或进入「小组协作」。这次没有项目要下载时，可以直接点「暂不下载」。
-3. **管理项目**。在首页上传或下载最新版本，分别核对本机改动和码云默认分支状态。新仓库默认私有，也可以明确选公有。共用电脑离开前请点「换人（清除本机登录）」。
+## 快速上手
 
-[查看公开包登录界面](docs/screenshots/connect.png) · [阅读完整使用说明](使用说明.md)
+1. **连接码云。** 在码云网页的「设置 → 私人令牌」生成令牌，粘贴到应用。已配置 OAuth 的部署也可在码云官方网页扫码或用账号密码登录。
+2. **选择项目。** 从码云下载已有仓库，或直接上传本机文件夹。新建仓库默认私有；确认上传前可核对目标、可见性和文件清单。
+3. **离开前确认已上传。** 先在编辑器保存文件，再回到助手上传并点「检查同步」。共用电脑上，离开前点「换人（清除本机登录）」；只退出应用会保留可恢复的登录状态。
+
+[查看登录界面](docs/screenshots/connect.png) · [阅读完整使用说明](使用说明.md)
 
 ## 小组协作
 
-1. 组长创建或连接小组仓库，打开码云成员页，以「开发者」角色邀请组员。组员在码云网页上用自己的账号接受邀请。
-2. 组员接受邀请后，组长回到码云助手复制并发送**仓库链接**。组员把它粘贴到「小组协作」，连接并下载小组仓库。
-3. 开工前下载最新版本，改完再上传。如果组员已先上传，可先把自己的改动保存到本机，再下载合并。遇到文本冲突，可逐个文件选择「保留我的」「用组员的」或「两个都要」。
+组长在码云网页邀请组员。**等组员用自己的码云账号接受邀请后**，组长再从助手里复制仓库链接发给组员。组员把仓库链接粘贴到「小组协作」，点「连接小组」，再点「下载小组仓库」。
 
-![组长先邀请组员，等对方接受后再分享连接和下载用的仓库链接](docs/screenshots/group-invite.png)
+仓库所有者可查看默认分支上的普通提交、合并和待核对记录，预览后导出同一版 Excel。**没有可归属的 Git 记录，不等于没有参与。** 评分时请结合分工、文档、演示或答辩判断。
 
-## 贡献记录与 Excel
+<details>
+<summary>查看小组邀请和贡献记录截图</summary>
 
-仓库所有者可从小组项目卡片打开「查看贡献记录」。预览分别列出普通提交、合并和待核对记录，可按课程名单或排除起始版本调整范围。点击「导出这版 Excel」会保存预览中的同一版本和名单。
+![组长按顺序在码云邀请组员，再复制仓库链接](docs/screenshots/group-invite.png)
 
-这份记录供课程评分参考。仓库中没有可归属的记录时，仍可结合分工、文档、演示或答辩了解参与情况。
+![贡献记录预览区和导出 Excel 按钮](docs/screenshots/contribution-preview.png)
 
-![小组贡献预览与导出当前版本的 Excel 按钮](docs/screenshots/contribution-preview.png)
+</details>
 
-以上界面图使用示例账号、仓库和本机路径。
+## 构建与反馈
 
-## 构建与验证
+项目使用 Go 1.27.4、Wails v3.1.0 和原生 HTML、CSS、JavaScript。跨平台构建、测试和可选 OAuth 配置见[构建指南](BUILD.md)。
 
-项目使用 Go 1.27.4、Wails v3.1.0 和原生 HTML、CSS、JavaScript。构建依赖、跨平台命令和可选的浏览器授权配置见[构建指南](BUILD.md)。第三方许可随源码和各平台包附带，见 [ThirdPartyNotices](ThirdPartyNotices/)。
+遇到问题可到 [GitHub Issues][issues] 反馈。请附操作系统、软件版本和复现步骤，不要贴私人令牌、账号信息或私有仓库地址。
 
-```sh
-go test -race ./...
-sh build.sh macos
-sh build.sh windows
-sh build.sh linux
-```
+## 许可协议
 
-测试使用本地 Git 和模拟码云接口。首次部署到机房时，可按[课堂检查清单](WINDOWS-SETUP.md#课堂检查)验证目标电脑和普通学生账号。
+本项目以 [MIT 许可证](LICENSE)发布。你可以使用、修改和再分发本项目，但须在软件副本或实质性部分中保留版权声明和许可文本。第三方组件仍遵循各自的许可证，见 [ThirdPartyNotices](ThirdPartyNotices/)。
+
+[windows]: https://github.com/YanyingWei1997/Gitee-Classroom/releases/download/v0.5.1/GiteeClassroom-v0.5.1-windows-x64.zip
+[macos]: https://github.com/YanyingWei1997/Gitee-Classroom/releases/download/v0.5.1/GiteeClassroom-v0.5.1-macos-arm64.zip
+[linux]: https://github.com/YanyingWei1997/Gitee-Classroom/releases/download/v0.5.1/GiteeClassroom-v0.5.1-linux-x64.tar.gz
+[source]: https://github.com/YanyingWei1997/Gitee-Classroom/releases/download/v0.5.1/GiteeClassroom-v0.5.1-Source.zip
+[checksums]: https://github.com/YanyingWei1997/Gitee-Classroom/releases/download/v0.5.1/SHA256SUMS.txt
+[issues]: https://github.com/YanyingWei1997/Gitee-Classroom/issues
