@@ -59,18 +59,17 @@
 
 ## 🤝 小组协作
 
+### 邀请组员并连接仓库
+
 组长在码云网页邀请组员。**等组员用自己的码云账号接受邀请后**，组长再从助手里复制仓库链接发给组员。组员把仓库链接粘贴到「小组协作」，点「连接小组」，再点「下载小组仓库」。
+
+![小组协作界面，显示在码云邀请组员、复制仓库链接和连接小组的入口](docs/screenshots/group-invite.png)
+
+### 查看贡献记录
 
 仓库所有者可查看默认分支上的普通提交、合并和待核对记录，预览后导出同一版 Excel。**没有可归属的 Git 记录，不等于没有参与。** 评分时请结合分工、文档、演示或答辩判断。
 
-<details>
-<summary>查看小组邀请和贡献记录截图</summary>
-
-![组长按顺序在码云邀请组员，再复制仓库链接](docs/screenshots/group-invite.png)
-
-![贡献记录预览区和导出 Excel 按钮](docs/screenshots/contribution-preview.png)
-
-</details>
+![小组贡献记录预览，显示成员的提交、合并、未匹配记录和 Excel 导出入口](docs/screenshots/contribution-preview.png)
 
 ## 构建与反馈
 
