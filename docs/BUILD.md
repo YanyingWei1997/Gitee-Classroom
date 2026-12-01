@@ -20,7 +20,7 @@
 $env:CGO_ENABLED = '0'
 $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
-go build -trimpath -tags production -ldflags '-H windowsgui -s -w' -o dist/windows/GiteeClassroom.exe .
+go build -trimpath -tags production -ldflags '-H windowsgui -s -w' -o dist/windows/GiteeClassroom.exe ./app
 ```
 
 ## 可选浏览器授权配置
