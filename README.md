@@ -33,7 +33,9 @@
 
 ## 📥 下载安装
 
-下载 **v0.5.1** 对应的压缩包并解压。运行已经编译好的程序**不需要安装 Go、Node.js 或 Python**。
+Windows 10/11 x64 单文件预览版可在 [GitHub Releases](https://github.com/YanyingWei1997/Gitee-Classroom/releases) 查看。轻量版约 15 MiB，已有 Git 和 WebView2 的电脑可以直接双击启动；只用 Gitee 私人令牌连接。需要自建含离线依赖的单文件版时，参见 [Windows 单文件构建](docs/BUILD.md#windows-单文件构建)。
+
+其余版本可下载下方 **v0.5.1** 对应的压缩包并解压。运行已经编译好的程序**不需要安装 Go、Node.js 或 Python**。
 
 | 平台 | 下载文件 | 打开方式 |
 | --- | --- | --- |

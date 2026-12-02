@@ -18,16 +18,33 @@ case "$target" in
     codesign --verify --deep --strict "$app"
     ;;
   windows)
+    out="${2:-dist/windows-portable}"
     mkdir -p "$out"
-    CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags production -ldflags '-H windowsgui -s -w' -o "$out/GiteeClassroom.exe" ./app
-    cp packaging/windows/Windows-环境检查.cmd "$out/"
+    CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags production -ldflags '-H windowsgui -s -w -X main.desktopLoginMode=token-only' -o "$out/GiteeClassroom.exe" ./app
+    exit 0
+    ;;
+  windows-release)
+    out="${2:-dist/windows-one-click}"
+    if [ -z "${GITEE_WINDOWS_MINGIT:-}" ] || [ -z "${GITEE_WINDOWS_WEBVIEW2:-}" ]; then
+      printf '%s\n' 'Bundled Windows builds require GITEE_WINDOWS_MINGIT and GITEE_WINDOWS_WEBVIEW2. See docs/BUILD.md.' >&2
+      exit 2
+    fi
+    mkdir -p temp
+    work=$(mktemp -d "$PWD/temp/build-windows-payload.XXXXXX")
+    trap 'rm -f "$work/overlay.json" "$work/MinGit.zip" "$work/WebView2.exe"; rmdir "$work"' EXIT
+    cp -- "$GITEE_WINDOWS_MINGIT" "$work/MinGit.zip"
+    cp -- "$GITEE_WINDOWS_WEBVIEW2" "$work/WebView2.exe"
+    GOOS=$(go env GOHOSTOS) GOARCH=$(go env GOHOSTARCH) go run ./cmd/windows-payload "$work/MinGit.zip" "$work/WebView2.exe" >"$work/overlay.json"
+    mkdir -p "$out"
+    CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -overlay "$work/overlay.json" -tags production,offline_bundle -ldflags '-H windowsgui -s -w -X main.desktopLoginMode=token-only' -o "$out/GiteeClassroom.exe" ./app
+    exit 0
     ;;
   linux)
     mkdir -p "$out"
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -tags production,purego -ldflags '-s -w' -o "$out/GiteeClassroom-linux-amd64" ./app
     ;;
   *)
-    printf '%s\n' 'Usage: sh build.sh macos|windows|linux [output-directory]' >&2
+    printf '%s\n' 'Usage: sh build.sh macos|windows|windows-release|linux [output-directory]' >&2
     exit 2
     ;;
 esac

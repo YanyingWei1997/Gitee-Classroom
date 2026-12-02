@@ -1,0 +1,17 @@
+Windows bundled build only
+
+Git for Windows MinGit, v2.56.1.windows.2
+https://github.com/git-for-windows/git/releases/tag/v2.56.1.windows.2
+The original MinGit ZIP is embedded unchanged, including LICENSE.txt and
+notices under ucrt64/doc, ucrt64/share/licenses and ucrt64/share/doc. When
+the bundled Git is installed, those files are in the MinGit directory under
+%LOCALAPPDATA%\GiteeClassroom\runtime. Git for Windows and included components
+are licensed separately from the MIT-licensed Gitee Classroom application.
+Redistributors must provide the applicable notices and corresponding source
+for covered components as required by their licenses.
+
+Microsoft Edge WebView2 Evergreen Runtime standalone installer (x64)
+https://developer.microsoft.com/microsoft-edge/webview2/
+The original installer is embedded unchanged. It remains subject to the
+Microsoft Edge WebView2 Runtime license, not the application's MIT license.
+https://www.microsoft.com/en-us/legal/terms-of-use

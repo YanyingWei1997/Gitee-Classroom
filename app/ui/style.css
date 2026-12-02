@@ -330,9 +330,8 @@ main {--section-space:clamp(24px,3.5vw,42px)}
 @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 .token-fallback {border-top:1px solid var(--line);border-radius:0 0 10px 10px;background:var(--quiet)}
 .token-fallback input {background:var(--paper)}
-.token-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px;margin-top:8px}
-.token-fallback .token-row {grid-template-columns:minmax(0,1fr) auto}
-.token-fallback .token-link {margin-top:4px}
+.token-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin-top:8px}
+#tokenMethod .token-link {margin-top:4px}
 
 .home-heading {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding-top:var(--section-space);margin-bottom:20px}
 .home-toplinks,.card-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}

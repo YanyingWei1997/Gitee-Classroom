@@ -21,8 +21,11 @@ type oauthCredentials struct {
 	clientSecret string
 }
 
+// desktopLoginMode 由 Windows 交付构建的链接参数设定。
+var desktopLoginMode string
+
 func (s *Service) OAuthAvailable() bool {
-	return s.oauthConfig.clientID != "" && s.oauthConfig.clientSecret != ""
+	return desktopLoginMode != "token-only" && s.oauthConfig.clientID != "" && s.oauthConfig.clientSecret != ""
 }
 
 var oauthTokenURL = "https://gitee.com/oauth/token"         // 测试可注入

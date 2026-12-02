@@ -151,6 +151,18 @@ func TestOAuthNotConfigured(t *testing.T) {
 	}
 }
 
+func TestTokenOnlyBuildIgnoresOAuthConfiguration(t *testing.T) {
+	configureTestOAuth(t)
+	original := desktopLoginMode
+	desktopLoginMode = "token-only"
+	t.Cleanup(func() { desktopLoginMode = original })
+	s := newService()
+	s.open = func(string) error { t.Fatal("令牌版不应发起浏览器授权"); return nil }
+	if s.OAuthAvailable() || s.StartOAuthLogin() == nil || s.oauth != nil {
+		t.Fatal("令牌版不得开放浏览器授权")
+	}
+}
+
 func TestOAuthPortBusy(t *testing.T) {
 	configureTestOAuth(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

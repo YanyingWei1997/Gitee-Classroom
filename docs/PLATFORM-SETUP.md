@@ -4,7 +4,7 @@
 
 ## Windows 10/11 x64
 
-双击 `GiteeClassroom.exe`，有提示时再确认配置。Git 优先使用已有安装，其次是本地离线包、国内镜像和官方渠道。WebView2 优先使用离线包，否则走 Microsoft 官方渠道。只有通过 SHA-256 或 Microsoft 数字签名校验的安装文件才会被使用。详见 [Windows 机房启动自检](WINDOWS-SETUP.md)。
+双击 `GiteeClassroom.exe`。内置依赖的版本优先使用现有运行环境；只缺 Git 时自动准备内置的便携 Git，缺 WebView2 时确认一次后调用内置的微软离线安装器。不必另行下载依赖或自己解压。只有通过 SHA-256 或 Microsoft 数字签名校验的安装文件才会被使用。详见 [Windows 机房启动自检](WINDOWS-SETUP.md)。
 
 ## macOS 13 或更新版本，Apple 芯片
 

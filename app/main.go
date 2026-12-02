@@ -2,14 +2,16 @@ package main
 
 import (
 	"embed"
-	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
 	"io"
 	"io/fs"
 	"log/slog"
 	"os"
 	"strings"
 	"sync"
+
+	"classroom.local/gitee"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed ui/*
@@ -46,8 +48,11 @@ func main() {
 		Mac:            application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		SingleInstance: &application.SingleInstanceOptions{UniqueID: "cn.classroom.gitee-assistant.go.v1", OnSecondInstanceLaunch: func(application.SecondInstanceData) { show() }},
 		Services:       []application.Service{application.NewService(service)},
-		Assets:         application.AssetOptions{Handler: application.BundledAssetFileServer(source)},
-		ShouldQuit:     func() bool { return service.canIdle() == nil },
+		Assets: application.AssetOptions{
+			Handler:    application.BundledAssetFileServer(source),
+			Middleware: classroom.WithReleaseNotices,
+		},
+		ShouldQuit: func() bool { return service.canIdle() == nil },
 	})
 	service.open = app.Browser.OpenURL
 	service.copy = app.Clipboard.SetText
@@ -98,6 +103,21 @@ func main() {
 		app.Event.Emit("classroom:reset")
 	})
 	menu.AddSeparator()
+	var noticesWindowMu sync.Mutex
+	menu.Add("开源许可").OnClick(func(*application.Context) {
+		noticesWindowMu.Lock()
+		defer noticesWindowMu.Unlock()
+		const name = "open-source-licenses"
+		if existing, ok := app.Window.GetByName(name); ok {
+			existing.Show()
+			existing.Focus()
+			return
+		}
+		app.Window.NewWithOptions(application.WebviewWindowOptions{
+			Name: name, Title: "码云助手 · 开源许可", URL: classroom.ReleaseNoticesPath,
+			Width: 860, Height: 640,
+		})
+	})
 	menu.Add("彻底退出").OnClick(func(*application.Context) {
 		if !service.exit() {
 			show()

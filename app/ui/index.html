@@ -22,11 +22,11 @@
       </div>
       <div class="setup-panel">
         <div class="connect-panel">
-          <section class="login-method" aria-labelledby="oauthHeading">
+          <section id="oauthMethod" class="login-method" hidden aria-labelledby="oauthHeading">
             <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18m-14-2h.4m2.6 0h.4"/></svg></span>
             <div class="login-method-content">
               <h2 id="oauthHeading">在浏览器中登录</h2>
-              <div id="oauthControls" hidden>
+              <div>
                 <p>在码云网页扫码或登录，点「同意授权」。看到「登录成功」后，就可以关闭该标签页。</p>
                 <button id="oauthLogin" class="blue">登录码云</button>
                 <div id="oauthWaiting" class="waiting" hidden>
@@ -34,16 +34,15 @@
                   <button id="oauthCancel" class="text-btn">取消</button>
                 </div>
               </div>
-              <p id="oauthUnavailable" hidden>网页授权需要部署方配置。可以使用下方的私人令牌连接。</p>
             </div>
           </section>
-          <section class="login-method token-fallback" aria-labelledby="tokenHeading">
+          <section id="tokenMethod" class="login-method" aria-labelledby="tokenHeading">
             <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="10" r="4"/><path d="m11 13 7 7h3v-3l-2-2h-2v-2l-3-3"/></svg></span>
             <div class="login-method-content">
               <h2 id="tokenHeading">使用私人令牌</h2>
               <div class="token-row">
                 <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴私人令牌" aria-label="私人令牌">
-                <button id="tokenLogin" class="soft">连接</button>
+                <button id="tokenLogin" class="blue">使用令牌登录</button>
               </div>
               <button id="tokenPage" class="text-btn token-link">去码云获取令牌 ↗</button>
               <p class="hint">私人令牌相当于账号密码，请妥善保管。共用电脑离开前请点「换人」。</p>

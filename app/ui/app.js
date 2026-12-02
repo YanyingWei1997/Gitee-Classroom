@@ -183,8 +183,10 @@ $('clearlog').onclick = resetLog;
 export function start() {
   return run(async () => {
     const oauthAvailable = await rpc('OAuthAvailable').catch(() => false);
-    $('oauthControls').hidden = !oauthAvailable;
-    $('oauthUnavailable').hidden = oauthAvailable;
+    $('oauthMethod').hidden = !oauthAvailable;
+    $('tokenMethod').classList.toggle('token-fallback', oauthAvailable);
+    $('tokenLogin').classList.toggle('blue', !oauthAvailable);
+    $('tokenLogin').classList.toggle('soft', oauthAvailable);
     const r = await rpc('Resume');
     if (r.mode === 'home') {
       setUser(r.user);

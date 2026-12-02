@@ -3,11 +3,10 @@ package main
 import (
 	"archive/zip"
 	"context"
-	"crypto/sha256"
-	"debug/pe"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -18,14 +17,14 @@ import (
 	"time"
 	"unsafe"
 
+	"classroom.local/gitee/internal/winpayload"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
-const gitZip = "MinGit-2.56.1.2-64-bit.zip"
-const gitHash = "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28"
-const webviewFile = "MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+const gitZip = winpayload.GitName
+const webviewFile = winpayload.WebView2Name
 
 var gitMirrors = []string{
 	"https://mirrors.tuna.tsinghua.edu.cn/github-release/git-for-windows/git/LatestRelease/" + gitZip,
@@ -129,44 +128,42 @@ const webviewProduct = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 func webviewVersion() (string, error) {
 	const key = `SOFTWARE\Microsoft\EdgeUpdate\ClientState\` + webviewProduct
 	const client = `SOFTWARE\Microsoft\EdgeUpdate\Clients\` + webviewProduct
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
 	registered := false
-	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
-		h, e := registry.OpenKey(root, client, registry.QUERY_VALUE|registry.WOW64_32KEY)
-		if e == nil {
+	for _, scope := range []struct {
+		key   registry.Key
+		label string
+	}{{registry.LOCAL_MACHINE, "系统级"}, {registry.CURRENT_USER, "当前用户"}} {
+		h, err := registry.OpenKey(scope.key, client, registry.QUERY_VALUE|registry.WOW64_32KEY)
+		if err == nil {
 			registered = true
 			h.Close()
 		}
-		h, e = registry.OpenKey(root, key, registry.READ|registry.WOW64_32KEY)
-		if e != nil {
+		h, err = registry.OpenKey(scope.key, key, registry.READ|registry.WOW64_32KEY)
+		if errors.Is(err, registry.ErrNotExist) {
 			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("无法读取 %s WebView2 登记：%w", scope.label, err)
 		}
 		registered = true
-		path, _, _ := h.GetStringValue("EBWebView")
+		path, _, err := h.GetStringValue("EBWebView")
 		h.Close()
-		if !filepath.IsAbs(path) {
+		if errors.Is(err, registry.ErrNotExist) || (err == nil && path == "") {
 			continue
 		}
-		version := filepath.Base(path)
-		parts := strings.Split(version, ".")
-		if len(parts) != 4 {
+		if err != nil {
+			return "", fmt.Errorf("无法读取 %s WebView2 路径：%w", scope.label, err)
+		}
+		version, err := probeWebViewRuntime(filepath.Dir(exe), path)
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		major, _ := strconv.Atoi(parts[0])
-		// The interface needs dialog and modern JavaScript; use Evergreen, not an Edge preview channel.
-		if major < 110 {
-			continue
-		}
-		dll, e := pe.Open(filepath.Join(path, "EBWebView", "x64", "EmbeddedBrowserWebView.dll"))
-		if e != nil {
-			continue
-		}
-		machine := dll.Machine
-		dll.Close()
-		if machine != pe.IMAGE_FILE_MACHINE_AMD64 {
-			continue
-		}
-		if info, e := os.Stat(filepath.Join(path, "msedgewebview2.exe")); e != nil || !info.Mode().IsRegular() {
-			continue
+		if err != nil {
+			return "", fmt.Errorf("%s WebView2 需要修复：%w", scope.label, err)
 		}
 		return version, nil
 	}
@@ -254,7 +251,7 @@ func desktopOptions() application.WindowsOptions {
 func startupError(err error) {
 	var fatal *application.FatalError
 	if errors.As(err, &fatal) {
-		message("程序界面未能启动。请先运行 Windows-环境检查.cmd。若 WebView2 已安装仍打不开，请让机房管理员检查运行库和软件白名单。", 0x10)
+		message("程序界面未能启动。可在 PowerShell 运行 .\\GiteeClassroom.exe --check-environment。若 WebView2 已安装仍打不开，请让机房管理员检查运行库和软件白名单。", 0x10)
 	}
 }
 func allowedHost(host string, microsoft bool) bool {
@@ -304,18 +301,24 @@ func download(src, path string, max int64, ms bool) error {
 	return nil
 }
 func pinned(p string) bool {
-	f, e := os.Open(p)
-	if e != nil {
-		return false
-	}
-	defer f.Close()
-	h := sha256.New()
-	n, e := io.Copy(h, io.LimitReader(f, 90<<20))
-	return e == nil && n < 90<<20 && fmt.Sprintf("%x", h.Sum(nil)) == gitHash
+	return winpayload.Verify(p, winpayload.Git()) == nil
 }
 func installMinGit(src, root string) (string, error) {
-	if !pinned(src) {
-		return "", fmt.Errorf("MinGit 文件校验未通过")
+	file, e := lockSetupPackage(src)
+	if e != nil {
+		return "", fmt.Errorf("无法保护待解压的 MinGit 包：%w", e)
+	}
+	defer file.Close()
+	if e := winpayload.VerifyReader(file, winpayload.Git()); e != nil {
+		return "", fmt.Errorf("MinGit 文件校验未通过：%w", e)
+	}
+	info, e := file.Stat()
+	if e != nil {
+		return "", e
+	}
+	z, e := zip.NewReader(file, info.Size())
+	if e != nil {
+		return "", e
 	}
 	if e := os.MkdirAll(root, 0700); e != nil {
 		return "", e
@@ -330,11 +333,6 @@ func installMinGit(src, root string) (string, error) {
 			_ = os.RemoveAll(d)
 		}
 	}()
-	z, e := zip.OpenReader(src)
-	if e != nil {
-		return "", e
-	}
-	defer z.Close()
 	var sum uint64
 	for _, entry := range z.File {
 		name := strings.TrimSuffix(entry.Name, "/")
@@ -438,62 +436,41 @@ func preflight() bool {
 	if !haveWeb {
 		missing += "WebView2：" + webErr.Error() + "\n"
 	}
-	if message("检查发现以下问题：\n"+missing+"\n要现在配置吗？\n先用同目录 offline 中的离线包；没有时再尝试国内镜像或 Microsoft 官网。不修改全局 Git 设置。", 0x24|0x100) != 6 {
-		return false
+	bundle := windowsPayload()
+	if bundle == nil || !haveWeb {
+		note := "先用同目录 offline 中的离线包；没有时再尝试国内镜像或 Microsoft 官网。"
+		if bundle != nil {
+			note = "使用程序自带的安装包，不需要下载或手动解压。安装期间请勿反复双击。"
+		}
+		if message("检查发现以下问题：\n"+missing+"\n要现在配置吗？\n"+note+"不修改全局 Git 设置。", 0x24|0x100) != 6 {
+			return false
+		}
 	}
-	tmp, e := os.MkdirTemp("", "gitee-classroom-setup-")
+	tmp, e := privateSetupDir()
 	if e != nil {
-		message("无法写入临时目录，请找老师检查。", 0x10)
+		message("无法在当前用户目录创建安装暂存区，请联系机房管理员。", 0x10)
 		return false
 	}
 	defer os.RemoveAll(tmp)
 	if !haveGit {
-		pkg := filepath.Join(offline, gitZip)
-		if _, e = os.Stat(pkg); os.IsNotExist(e) {
-			pkg = filepath.Join(tmp, gitZip)
-			for _, src := range gitMirrors {
-				if e = download(src, pkg, 90<<20, false); e == nil && pinned(pkg) {
-					break
-				}
+		git, err := provisionWindowsGit(bundle, offline, tmp, cache)
+		if err != nil {
+			note := "请让机房管理员检查 Git 和软件白名单。"
+			if bundle == nil {
+				note = "请把已校验的 " + gitZip + " 放进 offline 文件夹，或让机房管理员预装 Git。"
 			}
-		}
-		git, e := installMinGit(pkg, cache)
-		if e != nil {
-			message("Git 配置未完成："+e.Error()+"\n请把已校验的 "+gitZip+" 放进 offline 文件夹，或让机房管理员预装 Git。", 0x10)
+			message("Git 配置未完成："+err.Error()+"\n"+note, 0x10)
 			return false
 		}
 		preferredGit = git
 	}
 	if !haveWeb {
-		pkg := filepath.Join(offline, webviewFile)
-		if _, e = os.Stat(pkg); os.IsNotExist(e) {
-			pkg = filepath.Join(tmp, webviewFile)
-			if e = download("https://go.microsoft.com/fwlink/p/?LinkId=2124701", pkg, 400<<20, true); e != nil {
-				message("未能下载 Microsoft WebView2。请把微软官方 x64 独立安装包放到 offline 文件夹，或让机房管理员预装。", 0x10)
-				return false
+		if err := provisionWebView2(bundle, offline, tmp); err != nil {
+			note := "请让机房管理员检查安装权限或预装 Evergreen x64。"
+			if bundle == nil {
+				note = "可将微软官方 " + webviewFile + " 放入 offline 文件夹，或请机房管理员预装。"
 			}
-		}
-		if !verifyMicrosoft(pkg) {
-			message("WebView2 文件没有通过 Microsoft 数字签名校验，不会执行。请让老师核对官方离线包。", 0x10)
-			return false
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
-		defer cancel()
-		c := exec.CommandContext(ctx, pkg, "/silent", "/install")
-		quietChild(c)
-		if e = c.Run(); e != nil {
-			detail := "安装程序无法运行"
-			var processError *exec.ExitError
-			if ctx.Err() != nil {
-				detail = "安装超时"
-			} else if errors.As(e, &processError) {
-				detail = fmt.Sprintf("安装返回代码 0x%08X", uint32(processError.ExitCode()))
-			}
-			message("WebView2："+detail+"。请让机房管理员检查安装权限或预装运行库。", 0x10)
-			return false
-		}
-		if _, e = webviewVersion(); e != nil {
-			message("WebView2 安装器已退出，但复检未通过："+e.Error()+"。请让机房管理员修复或预装 Evergreen x64。", 0x10)
+			message("WebView2 配置未完成："+err.Error()+"\n"+note, 0x10)
 			return false
 		}
 	}
