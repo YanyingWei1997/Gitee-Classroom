@@ -66,15 +66,13 @@ func (s *Service) applyFetchedV2(p string, u User) PullResult {
 	case count[1] == "0":
 		return PullResult{State: "uptodate", Message: "本地有还没上传的提交，码云没有新版本，直接点「上传项目」就好。"}
 	case count[0] == "0":
-		s.log("git merge --ff-only｜更新本地文件，不覆盖有冲突的提交")
-		if _, e = s.git(p, u, "", "merge", "--ff-only", "FETCH_HEAD"); e != nil {
+		if _, e = s.gitLogged(p, u, "", "git merge --ff-only｜更新本地文件，不覆盖有冲突的提交", "merge", "--ff-only", "FETCH_HEAD"); e != nil {
 			return PullResult{State: "blocked", Message: e.Error()}
 		}
 		s.log("更新完成。")
 		return PullResult{State: "pulled", Message: "已下载码云上的最新版本。"}
 	}
-	s.log("git merge｜本地和码云都有新提交，自动合并两边的改动")
-	if _, e = s.git(p, u, "", append(identArgs(u), "merge", "--no-edit", "FETCH_HEAD")...); e == nil {
+	if _, e = s.gitLogged(p, u, "", "git merge｜自动合并本地和码云的改动", append(identArgs(u), "merge", "--no-edit", "FETCH_HEAD")...); e == nil {
 		s.log("合并完成，两边的改动都保留了。")
 		return PullResult{State: "merged", Message: "已自动合并组员的改动，两边的内容都保留了。"}
 	}
@@ -139,10 +137,10 @@ func (s *Service) ResolveConflict(dir, file, choice string) error {
 			side, exists = "--theirs", theirs
 		}
 		if !exists {
-			_, e = s.git(p, u, "", "--literal-pathspecs", "rm", "-f", "--", file)
+			_, e = s.gitLogged(p, u, "", "git rm｜将选定的删除操作标为已解决", "--literal-pathspecs", "rm", "-f", "--", file)
 			return e
 		}
-		if _, e = s.git(p, u, "", "--literal-pathspecs", "checkout", side, "--", file); e != nil {
+		if _, e = s.gitLogged(p, u, "", "git checkout｜应用选定的文件版本", "--literal-pathspecs", "checkout", side, "--", file); e != nil {
 			return e
 		}
 	case "both":
@@ -152,7 +150,7 @@ func (s *Service) ResolveConflict(dir, file, choice string) error {
 	default:
 		return errors.New("请选择：保留我的、用组员的，或两个都要")
 	}
-	_, e = s.git(p, u, "", "--literal-pathspecs", "add", "--", file)
+	_, e = s.gitLogged(p, u, "", "git add｜将文件冲突标为已解决", "--literal-pathspecs", "add", "--", file)
 	return e
 }
 
@@ -229,7 +227,7 @@ func (s *Service) FinishMerge(dir string) error {
 	if len(files) > 0 {
 		return errors.New("还有没选好的文件：" + strings.Join(files, "、") + "。请先逐个选好保留哪个版本")
 	}
-	if _, e = s.git(p, u, "", append(identArgs(u), "commit", "--no-edit")...); e != nil {
+	if _, e = s.gitLogged(p, u, "", "git commit｜保存解决冲突后的合并版本", append(identArgs(u), "commit", "--no-edit")...); e != nil {
 		return errors.New("合并还没开始或已结束，请重新点「下载最新版本」")
 	}
 	s.log("合并完成，两边的改动都保留了。")

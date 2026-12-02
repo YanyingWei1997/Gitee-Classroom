@@ -11,6 +11,7 @@
   --accent-hover:#24466d;
   --on:#fff;
   --good:#197952;
+  --goodwash:#e6f5ec;
   --bad:#9c2839;
   --badwash:#fff0f1;
   --caution:#805418;
@@ -32,6 +33,7 @@
     --accent-hover:#c4ddfc;
     --on:#0d2855;
     --good:#81deb4;
+    --goodwash:#203a34;
     --bad:#ffaaa9;
     --badwash:#482b37;
     --caution:#e8bd78;
@@ -133,6 +135,19 @@ main{width:min(100%,1216px);margin:0 auto;padding:0 clamp(16px,5.4vw,64px) 32px}
 .console-head h2 span{font-family:monospace;color:var(--accent);margin-right:3px}
 #log{min-height:52px;max-height:131px;overflow:auto;padding:7px 11px;font:11px/1.55 ui-monospace,SFMono-Regular,Consolas,"Microsoft YaHei",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 #log div+div{margin-top:4px}
+.git-result {
+  display:grid;
+  grid-template-columns:max-content minmax(0,1fr);
+  align-items:baseline;
+  gap:8px;
+  padding:4px 8px;
+  border-inline-start:3px solid var(--result-color);
+  border-radius:4px;
+  background:var(--result-background);
+}
+.git-result.success{--result-color:var(--good);--result-background:var(--goodwash)}
+.git-result.failure{--result-color:var(--bad);--result-background:var(--badwash)}
+.git-result-label{color:var(--result-color);font-weight:750;white-space:nowrap}
 .muted{color:var(--label);font-family:"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif}
 footer{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:4px 0;color:var(--label);font-size:11px}
 footer p{margin:0}

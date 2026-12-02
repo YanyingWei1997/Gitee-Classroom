@@ -168,8 +168,7 @@ func (s *Service) groupReady(p string, u User, k string, owner User, n, branch s
 	if e != nil || strings.TrimSpace(string(ref)) != branch {
 		return errors.New("请在小组仓库的默认分支上上传")
 	}
-	s.log("git fetch｜检查是否有组员先上传了新版本")
-	if _, e = s.git(p, u, k, "fetch", "--no-tags", remoteURL(owner, n), "refs/heads/"+branch); e != nil {
+	if _, e = s.gitLogged(p, u, k, "git fetch｜检查是否有组员先上传了新版本", "fetch", "--no-tags", remoteURL(owner, n), "refs/heads/"+branch); e != nil {
 		return e
 	}
 	out, e := s.git(p, u, "", "rev-list", "--count", "HEAD..FETCH_HEAD")

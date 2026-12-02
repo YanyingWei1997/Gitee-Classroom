@@ -512,6 +512,46 @@ func (s *Service) git(dir string, u User, k string, args ...string) ([]byte, err
 	return s.gitInput(dir, u, k, nil, args...)
 }
 
+// gitLogged 为操作记录中的 Git 步骤报告结果。
+func (s *Service) gitLogged(dir string, u User, k, description string, args ...string) ([]byte, error) {
+	switch gitSubcommand(args) {
+	case "clone", "fetch", "push", "merge":
+		s.log("正在执行：" + description)
+	}
+	out, err := s.git(dir, u, k, args...)
+	s.logGitResult(description, err)
+	return out, err
+}
+
+func (s *Service) logGitResult(description string, err error) {
+	if s.update == nil {
+		return
+	}
+	event := "classroom:git-success"
+	if err != nil {
+		event = "classroom:git-failure"
+	}
+	s.update(event, description)
+}
+
+// gitSubcommand 跳过应用会传给 Git 的全局选项。
+func gitSubcommand(args []string) string {
+	for len(args) > 0 {
+		switch args[0] {
+		case "-c":
+			if len(args) < 2 {
+				return ""
+			}
+			args = args[2:]
+		case "--literal-pathspecs":
+			args = args[1:]
+		default:
+			return args[0]
+		}
+	}
+	return ""
+}
+
 func (s *Service) gitInput(dir string, u User, k string, input io.Reader, args ...string) ([]byte, error) {
 	return s.gitCommand(context.Background(), dir, u, k, input, args...)
 }
@@ -546,7 +586,7 @@ func (s *Service) gitCommand(parent context.Context, dir string, u User, k strin
 		return b, errors.New("Git 操作超时。请核对本地和码云状态再重试")
 	}
 	if e != nil {
-		return b, fmt.Errorf("Git %s 未完成：%s", args[0], sanitize(strings.TrimSpace(errbuf.String()), k))
+		return b, fmt.Errorf("Git %s 未完成：%s", gitSubcommand(args), sanitize(strings.TrimSpace(errbuf.String()), k))
 	}
 	return b, nil
 }
@@ -808,7 +848,7 @@ func (s *Service) History(dir string) (string, error) {
 	if _, e = s.git(p, User{}, "", "rev-parse", "--verify", "HEAD"); e != nil {
 		return "", nil
 	}
-	b, e := s.git(p, User{}, "", "log", "-10", "--date=short", "--format=%h%x00%cd%x00%an%x00%cn%x00%P%x00%s")
+	b, e := s.gitLogged(p, User{}, "", "git log｜查看本地最近 10 个版本", "log", "-10", "--date=short", "--format=%h%x00%cd%x00%an%x00%cn%x00%P%x00%s")
 	if e != nil {
 		return "", e
 	}
@@ -826,7 +866,6 @@ func (s *Service) History(dir string) (string, error) {
 		line := fmt.Sprintf("%s  %s  %s  %s", fields[0], fields[1], actor, fields[5])
 		history = append(history, sanitize(line, k))
 	}
-	s.log("git log｜查看本地最近 10 个版本")
 	return strings.Join(history, "\n"), nil
 }
 
@@ -844,8 +883,7 @@ func (s *Service) initLocal(p string, u User, branch string) error {
 	if _, e := s.git(p, u, "", "check-ref-format", "refs/heads/"+branch); e != nil {
 		return errors.New("仓库默认分支无效，请在码云上核对仓库设置")
 	}
-	s.log("git init｜将当前项目文件夹设为本地仓库")
-	if _, e := s.git(p, u, "", "init", "-b", branch); e != nil {
+	if _, e := s.gitLogged(p, u, "", "git init｜将当前项目文件夹设为本地仓库", "init", "-b", branch); e != nil {
 		return e
 	}
 	return writeDefaultExcludes(filepath.Join(p, ".git", "info", "exclude"))
@@ -998,8 +1036,8 @@ func (s *Service) UploadConfirmed(dir, n, message string, confirmed Preview) err
 	if _, e = s.git(p, u, "", "check-ref-format", "refs/heads/"+branch); e != nil {
 		return errors.New("仓库默认分支无效，请在码云上核对仓库设置")
 	}
-	s.log("git push｜把提交上传到已确认的" + visibilityLabel(confirmed.Visibility) + "仓库")
-	if _, e = s.git(p, u, k, "push", "--no-verify", "--no-recurse-submodules", remoteURL(owner, n), "HEAD:refs/heads/"+branch); e != nil {
+	description := "git push｜把提交上传到已确认的" + visibilityLabel(confirmed.Visibility) + "仓库"
+	if _, e = s.gitLogged(p, u, k, description, "push", "--no-verify", "--no-recurse-submodules", remoteURL(owner, n), "HEAD:refs/heads/"+branch); e != nil {
 		return fmt.Errorf("%w。若远端已有新提交，先选择「下载最新版本」", e)
 	}
 	if !hasRemote {
@@ -1026,9 +1064,8 @@ func (s *Service) UploadConfirmed(dir, n, message string, confirmed Preview) err
 func (s *Service) commitFiles(p string, u User, files []string, message string) error {
 	var e error
 	if len(files) > 0 {
-		s.log("git add / git commit｜保存已确认的文件改动")
 		a := append([]string{"--literal-pathspecs", "add", "-A", "--"}, files...)
-		if _, e = s.git(p, u, "", a...); e != nil {
+		if _, e = s.gitLogged(p, u, "", "git add｜暂存已确认的文件改动", a...); e != nil {
 			return e
 		}
 		b, e := s.git(p, u, "", "ls-files", "--stage")
@@ -1057,7 +1094,7 @@ func (s *Service) commitFiles(p string, u User, files []string, message string) 
 			if strings.TrimSpace(message) == "" {
 				message = "更新项目"
 			}
-			if _, e = s.git(p, u, "", "-c", "user.name="+u.Login, "-c", fmt.Sprintf("user.email=gitee-%d@users.noreply.invalid", u.ID), "commit", "-m", message); e != nil {
+			if _, e = s.gitLogged(p, u, "", "git commit｜保存已暂存的文件改动", append(identArgs(u), "commit", "-m", message)...); e != nil {
 				return e
 			}
 		}
@@ -1224,8 +1261,7 @@ func (s *Service) downloadRepo(p string, u User, k string, r Repo) DownloadResul
 		row.Reason = "无法新建文件夹。请选择其他保存位置，不会覆盖同名文件夹。"
 		return row
 	}
-	s.log("git clone｜下载 " + r.Full)
-	if _, e = s.git(p, u, k, "clone", "--no-recurse-submodules", "--", remoteURL(address, n), target); e != nil {
+	if _, e = s.gitLogged(p, u, k, "git clone｜下载 "+r.Full, "clone", "--no-recurse-submodules", "--", remoteURL(address, n), target); e != nil {
 		_ = os.Remove(target)
 		row.Reason = e.Error() + "。若留下文件夹，请核对后再重试。"
 		return row
@@ -1253,11 +1289,12 @@ func (s *Service) Status(dir string) error {
 		return nil
 	}
 	b, e := s.git(p, User{}, "", "status", "--short", "--branch")
-	if e != nil {
-		return e
+	description := "git status｜查看当前分支与文件改动"
+	if output := sanitize(strings.TrimRight(string(b), "\r\n"), ""); e == nil && output != "" {
+		description += "\n" + output
 	}
-	s.log("git status｜查看当前分支与文件改动\n" + sanitize(string(b), ""))
-	return nil
+	s.logGitResult(description, e)
+	return e
 }
 
 // Pull uses the local origin to identify the private Gitee repository.
@@ -1328,8 +1365,7 @@ func (s *Service) fetchLatest(p string, u User, k string) error {
 			return errors.New("当前分支不是该项目的同步分支。请从码云下载新副本，或请仓库管理员核对分支")
 		}
 	}
-	s.log("git fetch｜检查码云上有没有新的提交")
-	if _, e = s.git(p, u, k, "fetch", "--no-tags", remoteURL(owner, n), "refs/heads/"+r.Branch); e != nil {
+	if _, e = s.gitLogged(p, u, k, "git fetch｜检查码云上有没有新的提交", "fetch", "--no-tags", remoteURL(owner, n), "refs/heads/"+r.Branch); e != nil {
 		return e
 	}
 	return nil
@@ -1352,8 +1388,7 @@ func (s *Service) applyFetched(p string, u User) (string, error) {
 	case count[0] != "0":
 		return "", errors.New("本地和码云各有新的提交，未自动合并。可先下载一份新副本，再核对两边的改动")
 	}
-	s.log("git merge --ff-only｜更新本地文件，不覆盖有冲突的提交")
-	if _, e = s.git(p, u, "", "merge", "--ff-only", "FETCH_HEAD"); e != nil {
+	if _, e = s.gitLogged(p, u, "", "git merge --ff-only｜更新本地文件，不覆盖有冲突的提交", "merge", "--ff-only", "FETCH_HEAD"); e != nil {
 		return "", e
 	}
 	return "本地项目已更新。", nil

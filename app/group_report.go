@@ -108,7 +108,6 @@ func (s *Service) loadGroupReport(u User, token, name, rosterText, baseline stri
 		return groupReport{}, err
 	}
 	report := groupReport{Repo: repo.Full, Branch: repo.Branch, Baseline: baseline, Members: members, RosterSource: source}
-	s.log("git fetch｜读取码云小组仓库的默认分支，不会更新本机项目")
 	if err := s.readReportSnapshot(u, token, name, &report); err != nil {
 		return groupReport{}, err
 	}
@@ -280,7 +279,7 @@ func (s *Service) readReportSnapshot(u User, token, name string, report *groupRe
 	if _, err := s.git(dir, User{}, "", "check-ref-format", branch); err != nil {
 		return errors.New("码云返回的默认分支名称无效")
 	}
-	if _, err := s.git(dir, u, token, "fetch", "--no-tags", remoteURL(u, name), branch); err != nil {
+	if _, err := s.gitLogged(dir, u, token, "git fetch｜读取码云小组仓库的默认分支，不会更新本机项目", "fetch", "--no-tags", remoteURL(u, name), branch); err != nil {
 		return err
 	}
 	head, err := s.git(dir, User{}, "", "rev-parse", "--verify", "FETCH_HEAD^{commit}")

@@ -35,7 +35,7 @@ Events.On('classroom:login', e => {
     show('fetch');
   } else if (text.startsWith('err:')) {
     note(text.slice(4), true);
-    log(text.slice(4), true);
+    log(text.slice(4), 'error');
   }
 });
 

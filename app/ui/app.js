@@ -16,7 +16,7 @@ export async function run(action) {
   busy = true;
   document.querySelectorAll('main button').forEach(el => { if (!el.closest('dialog')) el.disabled = true; });
   try { await action(); }
-  catch (e) { const m = asText(e); note(m, true); log(m, true); }
+  catch (e) { const m = asText(e); note(m, true); log(m, 'error'); }
   finally {
     busy = false;
     document.querySelectorAll('main button').forEach(el => { el.disabled = false; });
@@ -27,10 +27,20 @@ export function note(text, error = false) {
   $('notice').textContent = text;
   $('notice').classList.toggle('err', error);
 }
-export function log(text, error = false) {
+export function log(text, status = '') {
   const d = document.createElement('div');
-  d.textContent = text;
-  if (error) d.className = 'err';
+  if (status === 'success' || status === 'failure') {
+    d.className = `git-result ${status}`;
+    const badge = document.createElement('span');
+    badge.className = 'git-result-label';
+    badge.textContent = status === 'success' ? '成功' : '失败';
+    const message = document.createElement('span');
+    message.textContent = text;
+    d.append(badge, message);
+  } else {
+    d.textContent = text;
+    if (status === 'error') d.className = 'err';
+  }
   const el = $('log');
   if (el.childElementCount === 1 && el.firstElementChild.classList.contains('muted')) el.replaceChildren();
   el.append(d);
@@ -170,6 +180,8 @@ export function onHomeRefresh(fn) { refreshHomeView = fn; }
 export function onFetchRefresh(fn) { refreshFetchView = fn; }
 
 Events.On('classroom:log', e => log(eventText(e)));
+Events.On('classroom:git-success', e => log(eventText(e), 'success'));
+Events.On('classroom:git-failure', e => log(eventText(e), 'failure'));
 Events.On('classroom:notice', e => note(eventText(e), true));
 // 托盘"换人"：整页重载，清掉各模块的内存缓存（含上一位学生的仓库列表）。
 Events.On('classroom:reset', () => location.reload());

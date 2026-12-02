@@ -299,6 +299,52 @@ func TestSaveLocalAndHistoryDoNotTouchRemote(t *testing.T) {
 	}
 }
 
+func TestGitLogMarksActualCommandResults(t *testing.T) {
+	s := newService()
+	u := User{Login: "student1", ID: 1}
+	p := t.TempDir()
+	var events []string
+	s.update = func(event, line string) { events = append(events, event+"|"+line) }
+
+	if err := s.initLocal(p, u, "main"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, p, "练习.txt", "第一次提交")
+	if err := s.commitFiles(p, u, []string{"练习.txt"}, "完成练习"); err != nil {
+		t.Fatal(err)
+	}
+	err := s.commitFiles(p, u, []string{"不存在.txt"}, "无法提交")
+	if err == nil || !strings.Contains(err.Error(), "Git add 未完成") || !strings.Contains(err.Error(), "pathspec") {
+		t.Fatalf("git add should report its real command and error: %v", err)
+	}
+	if _, err := s.gitLogged(p, u, "", "git clone｜下载仓库", "clone", "--", filepath.Join(p, "missing"), "copy"); err == nil {
+		t.Fatal("git clone accepted a missing repository")
+	}
+	wantProgress := "classroom:log|正在执行：git clone｜下载仓库\nclassroom:git-failure|git clone｜下载仓库"
+	if got := strings.Join(events[len(events)-2:], "\n"); got != wantProgress {
+		t.Fatalf("clone did not log a start before failure:\n%s", got)
+	}
+	s.user, s.token = u, tokenA
+	if err := s.Status(p); err != nil {
+		t.Fatal(err)
+	}
+	if got := events[len(events)-1]; got != "classroom:git-success|git status｜查看当前分支与文件改动\n## main" {
+		t.Fatalf("git status did not keep its output with the result: %q", got)
+	}
+	status := make([]string, 0, len(events))
+	for _, event := range events {
+		// 只记录可见命令的结果；内部检查和普通说明不带结果状态。
+		if strings.HasPrefix(event, "classroom:git-") {
+			command, _, _ := strings.Cut(event, "｜")
+			status = append(status, command)
+		}
+	}
+	want := "classroom:git-success|git init\nclassroom:git-success|git add\nclassroom:git-success|git commit\nclassroom:git-failure|git add\nclassroom:git-failure|git clone\nclassroom:git-success|git status"
+	if got := strings.Join(status, "\n"); got != want {
+		t.Fatalf("wrong Git result log:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestDownloadPlanAndPairedFolderConflict(t *testing.T) {
 	s := mock(t, func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"full_name":"student1/lab-01","private":true}`)
