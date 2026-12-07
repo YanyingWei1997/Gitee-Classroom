@@ -186,9 +186,6 @@ Events.On('classroom:notice', e => note(eventText(e), true));
 // 托盘"换人"：整页重载，清掉各模块的内存缓存（含上一位学生的仓库列表）。
 Events.On('classroom:reset', () => location.reload());
 
-$('quit').onclick = () => run(async () => {
-  if (await ask('彻底退出码云助手？', '本地文件和码云仓库不会被删除；下次打开会回到本次状态。', null, '退出')) await rpc('Quit');
-});
 $('clearlog').onclick = resetLog;
 
 // 由入口模块在页面处理器注册后恢复会话。

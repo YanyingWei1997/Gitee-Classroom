@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"os"
@@ -189,21 +190,34 @@ func TestResumeOffline(t *testing.T) {
 	}
 }
 
-func TestQuitKeepsState(t *testing.T) {
-	s := mock(t, func(w http.ResponseWriter, r *http.Request) {})
+func TestExitRequiresApprovalWhileIdleAndKeepsState(t *testing.T) {
+	s := newService()
 	s.store = tempStore(t)
 	seedSession(t, s.store)
-	if err := s.canIdle(); err != nil {
+	if s.canExit() {
+		t.Fatal("未经托盘确认不能退出")
+	}
+	if _, _, err := s.begin(false); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.store.Load(); got.Token == "" {
-		t.Fatal("退出不应清除状态文件")
+	if err := s.approveExit(); err == nil || s.canExit() {
+		t.Fatal("运行中的操作应阻止退出", err)
 	}
-	if err := s.Logout(); err != nil {
-		t.Fatal(err)
+	s.done()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	s.token, s.cancelSync = tokenA, cancel
+	if err := s.approveExit(); err != nil || !s.canExit() {
+		t.Fatal("空闲时确认后应允许退出", err)
 	}
-	if got := s.store.Load(); got.Token != "" {
-		t.Fatal("换人应清除状态文件")
+	if _, _, err := s.begin(false); err == nil {
+		t.Fatal("确认退出后不能启动新的操作")
+	}
+	if ctx.Err() == nil || len(s.CheckRemote()) != 0 {
+		t.Fatal("退出应停止已有的后台同步检查，并拒绝新的检查")
+	}
+	if got := s.store.Load(); got.Token == "" || len(got.Repos) != 1 {
+		t.Fatal("退出应保留登录和项目记录")
 	}
 }
 

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -22,28 +25,97 @@ type HomeView struct {
 	Cards   []CardView `json:"cards"`
 }
 
-// registerPairing 在上传/下载成功后登记或更新一个已取回仓库；按仓库名去重。
-func (s *Service) registerPairing(path, name, kind string, uploaded bool) {
+// registerPairing 登记或更新本机副本。个人与小组同名仓库各自一张卡。
+func (s *Service) registerPairing(path, name, kind string, uploaded bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.store.Load()
 	st.Token, st.User, st.Group = s.token, s.user, s.group
-	for i := range st.Repos {
-		if st.Repos[i].Name == name && st.Repos[i].Kind == kind { // 个人与小组同名仓库各自一张卡
-			st.Repos[i].Path = path
-			if uploaded {
-				st.Repos[i].LastUpload = time.Now().Format(time.RFC3339)
-			}
-			_ = s.store.Save(st)
-			return
+	i := s.pairingIndex(st.Repos, name, kind)
+	if i < 0 {
+		i = len(st.Repos)
+		st.Repos = append(st.Repos, PairedRepo{Name: name})
+	}
+	st.Repos[i].Kind = kind
+	if st.Repos[i].Path != path {
+		st.Repos[i].Path = path
+		st.Repos[i].LastUpload = ""
+	}
+	if uploaded {
+		st.Repos[i].LastUpload = time.Now().Format(time.RFC3339)
+	}
+	if err := s.store.Save(st); err != nil {
+		return errors.New("无法将本机副本添加到「我的项目」。请检查用户目录的写入权限。")
+	}
+	return nil
+}
+
+func (s *Service) pairingIndex(repos []PairedRepo, name, kind string) int {
+	personal := -1
+	for i, repo := range repos {
+		if !strings.EqualFold(repo.Name, name) {
+			continue
+		}
+		if repo.Kind == kind {
+			return i
+		}
+		if repo.Kind == "personal" {
+			personal = i
 		}
 	}
-	row := PairedRepo{Name: name, Kind: kind, Path: path}
-	if uploaded {
-		row.LastUpload = time.Now().Format(time.RFC3339)
+	// 组长把自己的仓库连接为小组时，可复用原来的个人卡片。
+	if kind == "group" && s.isActiveGroup(s.user, name) {
+		return personal
 	}
-	st.Repos = append(st.Repos, row)
-	_ = s.store.Save(st)
+	return -1
+}
+
+func (s *Service) pairingKind(fullName string) string {
+	if strings.EqualFold(s.group.Full, fullName) {
+		return "group"
+	}
+	return "personal"
+}
+
+// OpenLocalProject 从所选目录的 origin 恢复关联，只写应用会话。
+func (s *Service) OpenLocalProject(dir string) error {
+	u, _, err := s.begin(true)
+	if err != nil {
+		return err
+	}
+	defer s.done()
+	info, err := s.folderInfo(u, dir)
+	if err != nil {
+		return err
+	}
+	if info.Kind != "paired" {
+		return errors.New("请选择已连接本人码云仓库或当前小组的项目根目录。如果是小组副本，请先连接对应小组。")
+	}
+	return s.registerPairing(info.Path, info.Repo, s.pairingKind(info.Remote), false)
+}
+
+func (s *Service) rememberDownload(row DownloadResult, repo Repo) DownloadResult {
+	path := row.Path
+	if row.CanUpdate {
+		path = row.Destination
+	}
+	if path == "" {
+		return row
+	}
+	owner, name, _ := repoParts(repo.Full)
+	kind := s.pairingKind(repo.Full)
+	repos := s.store.Load().Repos
+	if i := s.pairingIndex(repos, name, kind); i >= 0 && repos[i].Path != path {
+		current, err := s.checkedWorkRepo(repos[i].Path)
+		if err == nil && current != path && s.verifyOrigin(current, User{Login: owner}, name) == nil {
+			row.Reason = fmt.Sprintf("「我的项目」已关联另一处副本 %s。若要切换，请点「打开本机副本」并选择所需目录。", current)
+			return row
+		}
+	}
+	if err := s.registerPairing(path, name, kind, false); err != nil {
+		row.Reason = err.Error()
+	}
+	return row
 }
 
 // HomeStatus 汇总每张卡片的本地状态；远端检查走 CheckRemote 异步补充。

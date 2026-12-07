@@ -81,6 +81,16 @@ document.querySelectorAll('#branchCards .branch').forEach(el => {
   el.onclick = () => run(() => openAssignmentBranch(el.dataset.branch));
 });
 $('skipFetch').onclick = () => show('home');
+$('openLocal').onclick = () => run(async () => {
+  const path = await rpc('ChooseFolder');
+  if (path) await openLocalProject(path);
+});
+
+async function openLocalProject(path) {
+  await rpc('OpenLocalProject', path);
+  show('home');
+  note('已打开本机副本，可在「我的项目」继续操作。');
+}
 
 async function renderBranch() {
   markBranch();
@@ -110,6 +120,7 @@ async function renderReturn(host) {
       <div id="fetchTargets" class="hint targets" tabindex="0" role="region" aria-label="将保存到的目录" hidden></div>
       <div class="download-end"><span id="fetchCount" class="hint">已选 0 个</span><button id="fetchDownload" class="blue">下载所选仓库</button></div>
       <div id="fetchResults" class="results" tabindex="0" role="region" aria-label="下载结果" hidden></div>
+      <button id="fetchOpenHome" class="soft" hidden>打开我的项目</button>
     </div>`;
   host.append(box);
   $('repoSearch').oninput = drawRepoList;
@@ -119,6 +130,7 @@ async function renderReturn(host) {
     if (p) { parent = p; drawReturnState(); }
   });
   $('fetchDownload').onclick = () => run(downloadSelected);
+  $('fetchOpenHome').onclick = () => show('home');
   if (repos === null && !repoError) await loadRepos(); else { drawRepoList(); drawReturnState(); }
 }
 
@@ -194,32 +206,38 @@ async function downloadSelected() {
   await rpc('PlanDownload', parent, names);
   note('正在下载 ' + names.length + ' 个仓库…');
   const rows = await rpc('Download', parent, names);
-  const okRows = rows.filter(r => r.path);
-  okRows.forEach(r => selected.delete(r.repo));
+  const ready = rows.filter(row => !row.reason && (row.path || row.can_update));
+  for (const row of ready) {
+    const selectedName = names.find(name => name.toLowerCase() === row.repo.toLowerCase());
+    selected.delete(selectedName);
+  }
   drawRepoList();
+  if (ready.length && ready.length === rows.length) {
+    show('home');
+    note(ready.every(row => row.can_update) ? '已打开本机副本，可在「我的项目」继续操作。' : '已添加到「我的项目」。');
+    return;
+  }
+
   const host = $('fetchResults');
   host.replaceChildren();
   host.hidden = !rows.length;
+  if (ready.length) $('fetchOpenHome').hidden = false;
   for (const row of rows) {
     const item = document.createElement('div');
     item.className = 'result-row';
     const name = document.createElement('strong'); name.textContent = row.repo;
     const state = document.createElement('span');
-    state.className = 'result-state' + (row.path ? ' ok' : '');
-    state.textContent = row.path ? '已下载' : row.can_update ? '已有本地副本' : '未下载';
+    state.className = 'result-state' + (row.reason ? '' : ' ok');
+    state.textContent = row.reason ? '未添加' : row.can_update ? '已打开本机副本' : '已下载';
     item.append(name, state);
     const line = document.createElement('div');
-    line.className = 'hint path-text' + (row.path || row.can_update ? '' : ' err');
-    line.textContent = row.path || (row.can_update ? row.destination + '（这台电脑上已有，可直接用）' : row.reason);
+    line.className = 'hint path-text' + (row.reason ? ' err' : '');
+    const path = row.path || (row.can_update ? row.destination : '');
+    line.textContent = [path, row.reason].filter(Boolean).join('。');
     item.append(line);
     host.append(item);
   }
-  if (okRows.length) {
-    note('下载完成，已添加到「我的项目」。');
-    show('home');
-  } else {
-    note('没有下载成功，请看下方原因。', true);
-  }
+  note(ready.length ? '已添加部分项目，请查看其余项目的结果。' : '没有添加项目，请看下方原因。', true);
 }
 
 // 🆕 第一次交：选文件夹 → 起名 → 确认清单 → 建仓库并上传
@@ -229,9 +247,8 @@ const suggested = path => {
   return /^[a-z\d_]([a-z\d_.-]{0,79})$/i.test(name) &&
     !/\.$|\.git$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) ? name : '';
 };
-let firstFolder = null;
-
 async function renderFirst(host) {
+  let firstFolder = null;
   const box = document.createElement('div');
   box.className = 'panel fetch-panel';
   box.innerHTML = `
@@ -239,32 +256,44 @@ async function renderFirst(host) {
     <div class="fetch-panel-body">
       <div class="location"><div><strong>项目文件夹</strong><span id="firstPath" class="path path-text">未选择</span></div><button id="firstPick">选择文件夹</button></div>
       <div class="location"><div><strong>仓库名</strong><span class="hint">英文短名，例如 data-project</span></div><input id="firstRepo" aria-label="仓库名" autocomplete="off" spellcheck="false" placeholder="选文件夹后自动填"></div>
-      <div class="download-end"><span class="hint" id="firstHint">先选项目文件夹。</span><button id="firstUpload" class="blue" disabled>创建仓库并上传</button></div>
+      <div class="download-end">
+        <span class="hint" id="firstHint">先选项目文件夹。</span>
+        <div class="card-actions">
+          <button id="firstOpen" class="soft" hidden>打开本机副本</button>
+          <button id="firstUpload" class="blue" disabled>预览上传</button>
+        </div>
+      </div>
     </div>`;
   host.append(box);
+  const repo = $('firstRepo');
+  const upload = $('firstUpload');
+  const open = $('firstOpen');
+  function drawFirst() {
+    const name = repo.value.trim();
+    const paired = firstFolder?.kind === 'paired';
+    upload.disabled = !firstFolder || !name;
+    open.hidden = !paired;
+    $('firstHint').textContent = paired ? `对应仓库 ${firstFolder.remote}`
+      : !firstFolder ? '先选项目文件夹。'
+      : !name ? '给仓库起个英文短名。'
+      : '上传前会列出文件清单，请核对。';
+  }
   $('firstPick').onclick = () => run(async () => {
     const path = await rpc('ChooseFolder');
     if (!path) return;
     const info = await rpc('FolderInfo', path);
-    if (info.kind === 'paired') {
-      note('这个文件夹已经连着码云仓库 ' + (info.remote || info.repo) + '，可直接去首页上传。');
-    }
+    const oldSuggestion = firstFolder?.repo || suggested(firstFolder?.path || '');
+    if (info.repo || !repo.value || repo.value === oldSuggestion) repo.value = info.repo || suggested(info.path);
     firstFolder = info;
+    repo.readOnly = info.kind === 'paired';
     $('firstPath').textContent = info.path;
-    if (!$('firstRepo').value) $('firstRepo').value = info.repo || suggested(info.path);
     drawFirst();
   });
-  $('firstRepo').oninput = drawFirst;
-  $('firstUpload').onclick = () => run(firstUploadFlow);
+  repo.oninput = drawFirst;
+  upload.onclick = () => run(() => firstUploadFlow(firstFolder));
+  open.onclick = () => run(() => openLocalProject(firstFolder.path));
 }
-function drawFirst() {
-  const name = $('firstRepo').value.trim();
-  $('firstUpload').disabled = !firstFolder || !name;
-  $('firstHint').textContent = !firstFolder ? '先选项目文件夹。'
-    : !name ? '给仓库起个英文短名。'
-    : '上传前会列出文件清单，请核对。';
-}
-async function firstUploadFlow() {
+async function firstUploadFlow(firstFolder) {
   const name = $('firstRepo').value.trim();
   if (!firstFolder || !name) throw Error('请先选择项目文件夹并填写仓库名。');
   const dir = firstFolder.path;
@@ -346,18 +375,14 @@ async function renderGroup(host) {
     if (!folder) return;
     $('groupMsg').textContent = '正在下载…';
     const row = await rpc('GroupDownload', folder);
-    if (row.path) {
-      $('groupMsg').textContent = '已下载到 ' + row.path + '。';
-      note('小组仓库已下载。');
-      show('home');
-    } else if (row.can_update) {
-      $('groupMsg').textContent = '这台电脑上已有小组副本：' + row.destination + '。';
-      note('已有小组副本，可在首页使用。');
-      show('home');
-    } else {
-      $('groupMsg').textContent = row.reason;
+    if (row.reason) {
+      const path = row.path || (row.can_update ? row.destination : '');
+      $('groupMsg').textContent = [path, row.reason].filter(Boolean).join('。');
       note(row.reason, true);
+      return;
     }
+    show('home');
+    note(row.can_update ? '已打开小组在本机的副本。' : '小组仓库已下载。');
   });
   if (session.group?.full_name) showJoined(session.group);
 }

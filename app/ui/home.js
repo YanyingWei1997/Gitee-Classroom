@@ -210,7 +210,7 @@ $('create').onclick = () => run(async () => {
   const {body: visibility, select} = visibilityChoice();
   const body = document.createElement('div');
   body.append(field, visibility);
-  if (!await ask('新建空仓库', '创建后可从「添加项目 → 从码云下载」找到它。', body, '新建仓库', true)) return;
+  if (!await ask('新建空仓库', '创建后可在「添加项目 → 上传本机项目」选中文件夹，填写该仓库名并上传。', body, '新建仓库', true)) return;
   const n = field.value.trim();
   if (!n) throw Error('请填写仓库名。');
   await rpc('CreateEmptyWithVisibility', n, select.value);

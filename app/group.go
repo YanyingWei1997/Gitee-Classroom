@@ -106,13 +106,7 @@ func (s *Service) GroupDownload(parent string) (DownloadResult, error) {
 	if e != nil {
 		return DownloadResult{}, e
 	}
-	row := s.downloadRepo(p, u, k, r)
-	if row.Path != "" {
-		s.registerPairing(row.Path, row.Repo, "group", false)
-	} else if row.CanUpdate {
-		s.registerPairing(row.Destination, row.Repo, "group", false)
-	}
-	return row, nil
+	return s.rememberDownload(s.downloadRepo(p, u, k, r), r), nil
 }
 
 func (s *Service) GroupInvitePage() error {

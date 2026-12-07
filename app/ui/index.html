@@ -4,7 +4,6 @@
 <header class="appbar">
   <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="currentColor"/><path d="M11 23V13a2 2 0 0 1 2-2h6l6 6v6a2 2 0 0 1-2 2h-4m-1-14v6h7M10 25h6m-3-3v6" stroke="white" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div><strong>码云助手</strong><small>项目工作台</small></div></div>
   <div class="account"><span id="badge" class="status">未连接码云</span></div>
-  <button class="text-btn top-exit" id="quit" title="彻底退出码云助手">退出</button>
 </header>
 <main>
   <ol class="stepbar" id="stepbar" aria-label="使用步骤">
@@ -74,7 +73,10 @@
             <span><strong>小组协作</strong><small>创建小组仓库，或使用组长发来的链接。</small></span>
           </button>
         </div>
-        <div class="skip-row"><span class="hint">现在没有需要下载的项目？</span><button id="skipFetch" class="soft">暂不下载 <span class="skip-arrow" aria-hidden="true"></span></button></div>
+        <div class="skip-row">
+          <button id="openLocal" class="text-btn">打开本机副本</button>
+          <button id="skipFetch" class="soft">暂不下载 <span class="skip-arrow" aria-hidden="true"></span></button>
+        </div>
       </div>
     </div>
     <div id="fetchBody" class="fetch-body"></div>

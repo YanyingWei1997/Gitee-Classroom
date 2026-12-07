@@ -71,6 +71,7 @@ type ResumeView struct {
 type Service struct {
 	mu            sync.Mutex
 	busy          bool
+	exitApproved  bool
 	offline       bool
 	user          User
 	token         string
@@ -84,7 +85,6 @@ type Service struct {
 	copy          func(string) bool
 	pick          func(string) (string, error)
 	save          func(string) (string, error)
-	exit          func() bool
 	update        func(string, string)
 	base          string
 	http          *http.Client
@@ -225,11 +225,31 @@ func (s *Service) Resume() ResumeView {
 	s.mu.Unlock()
 	return ResumeView{Mode: "home", Offline: offline, User: u.Login, Group: st.Group, Repos: st.Repos}
 }
-func (s *Service) Quit() error {
-	if s.exit == nil || !s.exit() {
+
+// approveExit 仅在托盘确认后调用，并保留操作锁直到应用退出。
+func (s *Service) approveExit() error {
+	s.mu.Lock()
+	if s.busy {
+		s.mu.Unlock()
 		return errors.New("请等当前操作结束，再退出")
 	}
+	s.busy = true
+	s.exitApproved = true
+	if s.cancelSync != nil {
+		s.cancelSync()
+		s.cancelSync = nil
+	}
+	flow := s.oauth
+	s.oauth = nil
+	s.mu.Unlock()
+	flow.stop()
 	return nil
+}
+
+func (s *Service) canExit() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.exitApproved
 }
 func (s *Service) ChooseFolder() (string, error) { return s.choose("选择项目文件夹") }
 func (s *Service) ChooseSaveFolder() (string, error) {
@@ -613,14 +633,22 @@ func workFolder(path string) (string, error) {
 	if e != nil {
 		return "", e
 	}
-	home, _ := os.UserHomeDir()
-	for _, q := range []string{filepath.Dir(p), home, filepath.Join(home, "Desktop"), filepath.Join(home, "Documents"), filepath.Join(home, "Downloads")} {
-		if strings.EqualFold(p, q) {
-			return "", errors.New("请选择单独的项目文件夹，不要选择整个磁盘、桌面、文档或个人目录")
-		}
+	if e := validateProjectFolder(p); e != nil {
+		return "", e
 	}
 	return p, nil
 }
+
+func validateProjectFolder(p string) error {
+	home, _ := os.UserHomeDir()
+	for _, q := range []string{filepath.Dir(p), home, filepath.Join(home, "Desktop"), filepath.Join(home, "Documents"), filepath.Join(home, "Downloads")} {
+		if strings.EqualFold(p, q) {
+			return errors.New("请选择单独的项目文件夹，不要选择整个磁盘、桌面、文档或个人目录")
+		}
+	}
+	return nil
+}
+
 func (s *Service) inspect(dir string) (bool, error) {
 	return s.inspectContext(context.Background(), dir)
 }
@@ -923,7 +951,7 @@ func (s *Service) preview(u User, k, dir, n string) (Preview, error) {
 			return Preview{}, err
 		}
 		if len(ref) > 0 {
-			return Preview{}, errors.New("已有同名仓库。请先下载它，把项目文件复制进下载目录，再上传")
+			return Preview{}, fmt.Errorf("已有同名仓库 %s/%s。若本机已有该仓库，请点「打开本机副本」。否则先下载到其他位置，核对差异后把需要的文件复制进下载目录，再上传", owner.Login, n)
 		}
 	}
 	if hasRemote {
@@ -1058,7 +1086,9 @@ func (s *Service) UploadConfirmed(dir, n, message string, confirmed Preview) err
 	if isGroup {
 		kind = "group"
 	}
-	s.registerPairing(p, n, kind, true)
+	if err := s.registerPairing(p, n, kind, true); err != nil {
+		s.log(err.Error())
+	}
 	return nil
 }
 func (s *Service) commitFiles(p string, u User, files []string, message string) error {
@@ -1125,6 +1155,10 @@ func (s *Service) FolderInfo(dir string) (FolderInfo, error) {
 		return FolderInfo{}, e
 	}
 	defer s.done()
+	return s.folderInfo(u, dir)
+}
+
+func (s *Service) folderInfo(u User, dir string) (FolderInfo, error) {
 	p, e := workFolder(dir)
 	if e != nil {
 		return FolderInfo{}, e
@@ -1217,14 +1251,12 @@ func (s *Service) Download(parent string, names []string) ([]DownloadResult, err
 		row := DownloadResult{Repo: sanitize(n, k)}
 		r, err := s.get(u, k, n)
 		if err == nil {
-			row = s.downloadRepo(p, u, k, r)
+			row = s.rememberDownload(s.downloadRepo(p, u, k, r), r)
 		} else {
 			row.Reason = err.Error()
 		}
 		if row.Reason != "" {
-			s.log(row.Repo + "：未下载。" + row.Reason)
-		} else if row.Path != "" {
-			s.registerPairing(row.Path, row.Repo, "personal", false)
+			s.log(row.Repo + "：" + row.Reason)
 		}
 		results = append(results, row)
 	}
@@ -1236,13 +1268,18 @@ func (s *Service) downloadRepo(p string, u User, k string, r Repo) DownloadResul
 	address := User{Login: owner}
 	target := filepath.Join(p, n)
 	row := DownloadResult{Repo: n, Destination: target}
+	if e := validateProjectFolder(target); e != nil {
+		row.Reason = e.Error()
+		return row
+	}
 	if st, e := os.Lstat(target); e == nil {
 		if st.IsDir() {
 			if is, err := s.inspect(target); err == nil && is && s.verifyOrigin(target, address, n) == nil {
 				row.CanUpdate = true
+				return row
 			}
 		}
-		row.Reason = "所选位置已有同名文件或文件夹。如已下载该仓库，可选择「下载最新版本」；需要新副本请选择其他位置。"
+		row.Reason = "所选位置有同名文件或文件夹，无法确认它属于这个仓库。请选择其他保存位置。"
 		return row
 	} else if !os.IsNotExist(e) {
 		row.Reason = "无法访问保存位置，请换一个允许写入的目录。"

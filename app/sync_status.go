@@ -10,7 +10,7 @@ import (
 func (s *Service) CheckRemote() map[string]string {
 	s.mu.Lock()
 	u, token := s.user, s.token
-	if token == "" {
+	if s.exitApproved || token == "" {
 		s.mu.Unlock()
 		return map[string]string{}
 	}
