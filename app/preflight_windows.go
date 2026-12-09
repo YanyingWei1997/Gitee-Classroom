@@ -25,6 +25,7 @@ import (
 
 const gitZip = winpayload.GitName
 const webviewFile = winpayload.WebView2Name
+const minGitInstallPrefix = "mingit-2.56.1.2-"
 
 var gitMirrors = []string{
 	"https://mirrors.tuna.tsinghua.edu.cn/github-release/git-for-windows/git/LatestRelease/" + gitZip,
@@ -42,6 +43,20 @@ func message(s string, style uintptr) uintptr {
 
 type gitCheck struct {
 	path, source, version string
+	onPath                bool
+}
+
+func (g gitCheck) needsPathRegistration(cache string) bool {
+	if !g.onPath {
+		return true
+	}
+	// 便携 Git 可能来自临时继承的 PATH，先只读核对持久登记。
+	cmd := filepath.Dir(g.path)
+	root := filepath.Dir(cmd)
+	return strings.EqualFold(filepath.Base(cmd), "cmd") &&
+		strings.EqualFold(filepath.Dir(root), cache) &&
+		strings.HasPrefix(strings.ToLower(filepath.Base(root)), minGitInstallPrefix) &&
+		!userGitPathRegistered(cmd)
 }
 
 func gitProbe(p string) (string, error) {
@@ -86,39 +101,47 @@ func gitProbe(p string) (string, error) {
 }
 
 func findWorkingGit(cache string) (gitCheck, error) {
-	candidates := []gitCheck{}
-	if p, e := exec.LookPath("git.exe"); e == nil && filepath.IsAbs(p) {
-		candidates = append(candidates, gitCheck{path: p, source: "系统 Git"})
+	seen := map[string]bool{}
+	issue := errors.New("未找到可用的 Git")
+	probe := func(path, source string, onPath bool) (gitCheck, bool) {
+		key := strings.ToLower(path)
+		if seen[key] {
+			return gitCheck{}, false
+		}
+		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+			return gitCheck{}, false
+		}
+		seen[key] = true
+		version, err := gitProbe(path)
+		if err != nil {
+			issue = err
+			return gitCheck{}, false
+		}
+		return gitCheck{path: path, source: source, version: version, onPath: onPath}, true
+	}
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		if git, ok := probe(filepath.Join(dir, "git.exe"), "PATH 中的 Git", len(seen) == 0); ok {
+			return git, nil
+		}
 	}
 	for _, root := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("LOCALAPPDATA")} {
 		if root == "" {
 			continue
 		}
 		for _, suffix := range []string{"Git/cmd/git.exe", "Programs/Git/cmd/git.exe"} {
-			p := filepath.Join(root, suffix)
-			if st, e := os.Stat(p); e == nil && st.Mode().IsRegular() {
-				candidates = append(candidates, gitCheck{path: p, source: "系统 Git"})
+			if git, ok := probe(filepath.Join(root, suffix), "系统 Git", false); ok {
+				return git, nil
 			}
 		}
 	}
-	cacheMatches, _ := filepath.Glob(filepath.Join(cache, "mingit-2.56.1.2-*", "cmd", "git.exe"))
-	for _, p := range cacheMatches {
-		candidates = append(candidates, gitCheck{path: p, source: "助手便携 Git"})
-	}
-	seen := map[string]bool{}
-	issue := errors.New("未找到可用的 Git")
-	for _, c := range candidates {
-		key := strings.ToLower(c.path)
-		if seen[key] {
-			continue
+	cacheMatches, _ := filepath.Glob(filepath.Join(cache, minGitInstallPrefix+"*", "cmd", "git.exe"))
+	for _, path := range cacheMatches {
+		if git, ok := probe(path, "助手便携 Git", false); ok {
+			return git, nil
 		}
-		seen[key] = true
-		v, e := gitProbe(c.path)
-		if e == nil {
-			c.version = v
-			return c, nil
-		}
-		issue = e
 	}
 	return gitCheck{}, issue
 }
@@ -228,6 +251,8 @@ func environmentCheck() bool {
 	gs := g.source + " " + g.version + "，已通过本地建库和读取测试"
 	if ge != nil {
 		gs = ge.Error()
+	} else if !g.onPath {
+		gs += "，当前进程的 PATH 未加载此 Git"
 	}
 	ws := "已找到 " + w + " x64 运行文件。实际界面启动仍需验证。"
 	if we != nil {
@@ -323,7 +348,7 @@ func installMinGit(src, root string) (string, error) {
 	if e := os.MkdirAll(root, 0700); e != nil {
 		return "", e
 	}
-	d, e := os.MkdirTemp(root, "mingit-2.56.1.2-")
+	d, e := os.MkdirTemp(root, minGitInstallPrefix)
 	if e != nil {
 		return "", e
 	}
@@ -410,10 +435,11 @@ func preflight() bool {
 	haveWeb := webErr == nil
 	git, gitErr := findWorkingGit(cache)
 	haveGit := gitErr == nil
+	registerPath := haveGit && git.needsPathRegistration(cache)
 	if haveGit {
 		preferredGit = git.path
 	}
-	if haveWeb && haveGit {
+	if haveWeb && haveGit && !registerPath {
 		return true
 	}
 	mutexName, _ := windows.UTF16PtrFromString(`Local\GiteeClassroomEnvironmentSetup`)
@@ -429,6 +455,10 @@ func preflight() bool {
 		message("无法开始配置，请联系老师。", 0x10)
 		return false
 	}
+	if haveWeb && haveGit {
+		configureGitPath(git)
+		return true
+	}
 	missing := ""
 	if !haveGit {
 		missing += "Git：" + gitErr.Error() + "\n"
@@ -442,9 +472,15 @@ func preflight() bool {
 		if bundle != nil {
 			note = "使用程序自带的安装包，不需要下载或手动解压。安装期间请勿反复双击。"
 		}
-		if message("检查发现以下问题：\n"+missing+"\n要现在配置吗？\n"+note+"不修改全局 Git 设置。", 0x24|0x100) != 6 {
+		if !haveGit || registerPath {
+			note += "\n配置时会将可用 Git 加入当前用户的 PATH。"
+		}
+		if message("检查发现以下问题：\n"+missing+"\n要现在配置吗？\n"+note, 0x24|0x100) != 6 {
 			return false
 		}
+	}
+	if registerPath {
+		configureGitPath(git)
 	}
 	tmp, e := privateSetupDir()
 	if e != nil {
@@ -463,6 +499,7 @@ func preflight() bool {
 			return false
 		}
 		preferredGit = git
+		configureGitPath(gitCheck{path: git})
 	}
 	if !haveWeb {
 		if err := provisionWebView2(bundle, offline, tmp); err != nil {
